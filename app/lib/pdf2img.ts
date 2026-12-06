@@ -25,6 +25,28 @@ async function loadPdfJs(): Promise<any> {
     return loadPromise;
 }
 
+export async function extractPdfText(file: File): Promise<string> {
+    try {
+        const lib = await loadPdfJs();
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await lib.getDocument({ data: arrayBuffer }).promise;
+        const pageTexts: string[] = [];
+
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+            const page = await pdf.getPage(pageNum);
+            const textContent = await page.getTextContent();
+            const strings = textContent.items
+                .map((item: { str?: string }) => item.str ?? "")
+                .filter(Boolean);
+            pageTexts.push(strings.join(" "));
+        }
+
+        return pageTexts.join("\n\n").trim();
+    } catch {
+        return "";
+    }
+}
+
 export async function convertPdfToImage(
     file: File
 ): Promise<PdfConversionResult> {
