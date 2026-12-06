@@ -18,10 +18,11 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export default function Home() {
-    const { auth, kv} = usePuterStore();
+    const { auth, kv, fs } = usePuterStore();
     const navigate = useNavigate();
     const [resumes, setResumes] = useState<Resume[]>([]);
     const [loadingResumes, setLoadingResumes] = useState(false);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
     useEffect(() => {
         if(!auth.isAuthenticated) navigate('/auth?next=/');
@@ -33,9 +34,15 @@ export default function Home() {
 
             const resumes = (await kv.list('resume:*', true)) as KVItem[];
 
-            const parsedResumes = resumes?.map((resume) => (
-                JSON.parse(resume.value) as Resume
-            ))
+            const parsedResumes = resumes
+                ?.map((resume) => {
+                    try {
+                        return JSON.parse(resume.value) as Resume;
+                    } catch {
+                        return null;
+                    }
+                })
+                .filter((r): r is Resume => r !== null);
 
             setResumes(parsedResumes || []);
             setLoadingResumes(false);
@@ -43,6 +50,21 @@ export default function Home() {
 
         loadResumes()
     }, []);
+
+    const handleDeleteResume = async (id: string) => {
+        const target = resumes.find((r) => r.id === id);
+        if (!target) return;
+
+        setDeletingId(id);
+        try {
+            if (target.resumePath) await fs.delete(target.resumePath).catch(() => {});
+            if (target.imagePath) await fs.delete(target.imagePath).catch(() => {});
+            await kv.delete(`resume:${id}`);
+            setResumes((prev) => prev.filter((r) => r.id !== id));
+        } finally {
+            setDeletingId(null);
+        }
+    };
 
     return (
         <main className="bg-[url('/images/bg-main.svg')] bg-cover">
@@ -68,7 +90,12 @@ export default function Home() {
                         {resumes.length > 0 && (
                             <div className="resumes-section">
                                 {resumes.map((resume) => (
-                                    <ResumeCard key={resume.id} resume={resume} />
+                                    <ResumeCard
+                                        key={resume.id}
+                                        resume={resume}
+                                        onDelete={handleDeleteResume}
+                                        isDeleting={deletingId === resume.id}
+                                    />
                                 ))}
                             </div>
                         )}
